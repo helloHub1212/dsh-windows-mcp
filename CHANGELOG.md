@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.14] - 2026-11-29
+
+### Fixed
+
+- **Rewriting the machine block no longer deletes other plugins' entries.** The
+  profile patch writer now removes only its own `windows-mcp-bridge` row and
+  carries every other row inside its markers over untouched — including a row a
+  later settings change appended there — so `llm-pi-ai` providers, `mnemon`
+  entries, and anything else that landed in the interval survive a bridge
+  rewrite. A broken marker pair no longer drops the rows below it either.
+
 ## [0.2.13] - 2026-11-26
 
 ### Fixed
