@@ -1593,6 +1593,63 @@ test("the machine-written block is idempotent and keeps the rest of the file", (
   }
 });
 
+test("a rewrite keeps other plugins' rows that sit inside the machine block", () => {
+  const original = ['- id: agent-default-model', '  name: "@deepseek-ai/dsh-agent-default-model"', ""].join("\n");
+  const first = withBridgeOverride(original, bridgeOverrideBlock("C:\\uv\\windows-mcp.exe", { stamp: "2026-01-01T00:00:00.000Z", version: "0.1.0" }));
+  // DSH appends a new entry after the last YAML entry, which lands inside the
+  // markers whenever the end marker follows it. Those rows must survive.
+  const appended = first.replace(
+    "# <<< dsh-windows-mcp <<<",
+    [
+      "- id: llm-pi-ai",
+      '  name: "@deepseek-ai/dsh-llm-pi-ai"',
+      "  config:",
+      "    providers:",
+      "      opencode-go:",
+      "        apiKeyEnv: OPENCODE_GO_API_KEY",
+      "",
+      "# <<< dsh-windows-mcp <<<",
+    ].join("\n"),
+  );
+  const rewritten = withBridgeOverride(
+    appended,
+    bridgeOverrideBlock("D:\\other\\windows-mcp.exe", { stamp: "2026-01-02T00:00:00.000Z", version: "0.1.0" }),
+  );
+
+  assert.ok(rewritten.includes("apiKeyEnv: OPENCODE_GO_API_KEY"), "the foreign row keeps its nested config");
+  assert.ok(rewritten.includes("D:\\other\\windows-mcp.exe"), "the bridge row is refreshed");
+  assert.ok(!rewritten.includes("C:\\uv\\windows-mcp.exe"), "the previous bridge row is gone");
+  assert.equal(rewritten.split("- id: llm-pi-ai").length - 1, 1, "the foreign row is written once");
+  assert.equal(rewritten.split("- id: windows-mcp-bridge").length - 1, 1, "one bridge row");
+  assert.equal(rewritten.split(">>> dsh-windows-mcp").length - 1, 1, "one machine block");
+
+  if (yaml !== null) {
+    const parsed = yaml.load(rewritten);
+    assert.deepEqual(
+      parsed.map((entry) => entry?.id),
+      ["agent-default-model", "llm-pi-ai", "windows-mcp-bridge"],
+      "every row survives, and the machine block stays last",
+    );
+    assert.equal(parsed[1].config.providers["opencode-go"].apiKeyEnv, "OPENCODE_GO_API_KEY");
+  }
+});
+
+test("a missing end marker does not drop the rows below it", () => {
+  const unclosed = [
+    "# >>> dsh-windows-mcp: bridge uses the installed Windows-MCP (machine written) >>>",
+    "# Written by dsh-windows-mcp 0.1.0 at 2026-01-01T00:00:00.000Z.",
+    "- id: windows-mcp-bridge",
+    "  disabled: false",
+    "- id: mnemon",
+    '  name: "@deepseek-ai/dsh-mnemon"',
+    "",
+  ].join("\n");
+  const rewritten = withBridgeOverride(unclosed, bridgeOverrideBlock("D:\\other\\windows-mcp.exe", { stamp: "2026-01-02T00:00:00.000Z", version: "0.1.0" }));
+
+  assert.ok(rewritten.includes('- id: mnemon'), "a row after the bridge row survives a broken marker pair");
+  assert.equal(rewritten.split("- id: windows-mcp-bridge").length - 1, 1, "the bridge row is written once");
+});
+
 test("writeBridgeOverride finds the profile, backs it up and writes the row", () => {
   const home = mkdtempSync(join(tmpdir(), "dsh-windows-mcp-home-"));
   const profile = join(home, "profiles", "desktop");
