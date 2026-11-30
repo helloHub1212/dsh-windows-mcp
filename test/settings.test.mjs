@@ -69,7 +69,7 @@ test("settings normalisation clamps values and names what it replaced", () => {
       screenshotBackend: "dxcam",
       disableFlash: "no",
     },
-    plugin: { autoCheckUpdates: "yes", preferredMirror: "ustc", lazyTools: "yes", defaultGrant: "yes" },
+    plugin: { autoCheckUpdates: "yes", preferredMirror: "ustc", lazyTools: "yes", defaultGrant: "yes", welcomeSeen: "yes" },
   });
 
   assert.equal(settings.bridge.toolCallTimeoutMs, DEFAULT_SETTINGS.bridge.toolCallTimeoutMs);
@@ -81,14 +81,16 @@ test("settings normalisation clamps values and names what it replaced", () => {
   assert.equal(settings.plugin.preferredMirror, "ustc");
   assert.equal(settings.plugin.lazyTools, true, "a non-boolean lazyTools falls back to the token-saving default");
   assert.equal(settings.plugin.defaultGrant, false, "a non-boolean defaultGrant falls back to granting nothing");
+  assert.equal(settings.plugin.welcomeSeen, false, "a non-boolean welcomeSeen falls back to showing the welcome");
 
-  for (const field of ["bridge.toolCallTimeoutMs", "bridge.excludeTools", "bridge.disableFlash", "plugin.autoCheckUpdates", "plugin.lazyTools", "plugin.defaultGrant"]) {
+  for (const field of ["bridge.toolCallTimeoutMs", "bridge.excludeTools", "bridge.disableFlash", "plugin.autoCheckUpdates", "plugin.lazyTools", "plugin.defaultGrant", "plugin.welcomeSeen"]) {
     assert.ok(problems.includes(field), `${field} is reported as replaced`);
   }
 
   assert.equal(defaultSettings().plugin.lazyTools, true, "lazy tools ship on");
   assert.equal(normalizeSettings({ plugin: { lazyTools: false } }).settings.plugin.lazyTools, false, "turning it off is honoured");
   assert.equal(defaultSettings().plugin.defaultGrant, false, "new sessions ship blind");
+  assert.equal(defaultSettings().plugin.welcomeSeen, false, "a fresh profile has not dismissed the welcome yet");
   assert.equal(
     normalizeSettings({ plugin: { defaultGrant: true } }).settings.plugin.defaultGrant,
     true,
@@ -116,6 +118,13 @@ test("settings round-trip through the host file, and corruption falls back", () 
   assert.equal(readSettings(home).plugin.defaultGrant, true);
   writeSettings({ plugin: { defaultGrant: false } }, home);
   assert.equal(readSettings(home).plugin.defaultGrant, false);
+
+  // The welcome acknowledgement is the one plugin setting that a phone's
+  // browser cannot be trusted to keep; it has to survive the same pair.
+  writeSettings({ plugin: { welcomeSeen: true } }, home);
+  assert.equal(readSettings(home).plugin.welcomeSeen, true);
+  writeSettings({ plugin: { welcomeSeen: false } }, home);
+  assert.equal(readSettings(home).plugin.welcomeSeen, false);
 
   writeFileSync(settingsPath(home), "{ not json", "utf8");
   assert.deepEqual(readSettings(home), defaultSettings(), "a corrupt file never throws");

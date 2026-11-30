@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.15] - 2026-11-30
+
+### Fixed
+
+- **The welcome dialog no longer comes back on a phone.** Dismissing it now
+  also records the acknowledgement in the profile settings, and the page asks
+  the host before it covers the screen, so clearing browser storage, opening a
+  private tab, or using mobile Safari after its storage eviction keeps it
+  closed. The Settings page can show the welcome again on demand.
+
 ## [0.2.14] - 2026-11-29
 
 ### Fixed

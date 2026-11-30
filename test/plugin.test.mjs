@@ -1475,6 +1475,81 @@ test("the settings payload carries the values behind Restore defaults", async ()
   assert.equal(body.defaults.bridge.disableFlash, true, "the flash border is off by default");
 });
 
+test("the welcome acknowledgement lives in the profile, not only in the browser", async () => {
+  // Phones drop script-writable storage (private tabs, ITP after a week), which
+  // brought the full-screen dialog back on every visit. The host keeps the same
+  // flag in the profile settings, so one acknowledgement covers every browser.
+  const home = mkdtempSync(join(tmpdir(), "dsh-windows-mcp-welcome-"));
+  process.env.DSH_HOME = home;
+  const load = async (tag) => {
+    const fresh = await import(`../lib/index.js?welcome=${tag}`);
+    const routes = new Map();
+    fresh.apply({
+      logger: { warn() {} },
+      inject(services, callback) {
+        if (services.includes("webServer")) {
+          callback({
+            webServer: { register(candidate) { routes.set(candidate.path, candidate); return () => {}; } },
+            get: () => undefined,
+          });
+          return;
+        }
+        callback({ tools: { register() { return () => {}; }, guard() { return () => {}; } } });
+      },
+    });
+    return routes;
+  };
+  const settingsOf = (map) => {
+    const response = fakeResponse();
+    map.get("/dsh-windows-mcp/settings").handler(fakeRequest("GET"), response);
+    assert.equal(response.status, 200);
+    return JSON.parse(response.body);
+  };
+
+  const routes = await load(Date.now());
+  const route = routes.get("/dsh-windows-mcp/welcome");
+  assert.ok(route, "the page must be able to tell the host it saw the welcome");
+  assert.equal(settingsOf(routes).settings.plugin.welcomeSeen, false, "a fresh profile has not dismissed it");
+  assert.equal(settingsOf(routes).defaults.plugin.welcomeSeen, false, "showing the welcome stays the default");
+
+  const seen = fakeResponse();
+  route.handler(fakeRequest("POST", '{"seen":true}'), seen);
+  assert.equal(seen.status, 200, seen.body);
+  assert.equal(JSON.parse(seen.body).seen, true);
+  assert.equal(settingsOf(routes).settings.plugin.welcomeSeen, true, "the host remembers it now");
+
+  const reloaded = await load("reload");
+  assert.equal(
+    settingsOf(reloaded).settings.plugin.welcomeSeen,
+    true,
+    "the flag is on disk, so a browser that lost its storage still reads it",
+  );
+
+  const bad = fakeResponse();
+  route.handler(fakeRequest("POST", '{"seen":"yes"}'), bad);
+  assert.equal(bad.status, 400, "only a boolean is an acknowledgement");
+
+  const wrongMethod = fakeResponse();
+  route.handler(fakeRequest("GET"), wrongMethod);
+  assert.equal(wrongMethod.status, 405);
+});
+
+test("the welcome dialog asks the host before it covers the page again", () => {
+  const { exportsObject } = loadClientBundle();
+  const internals = exportsObject.__internals;
+  assert.equal(internals.WELCOME_PATH, "/dsh-windows-mcp/welcome");
+  assert.equal(typeof internals.hostWelcomeSeen, "function");
+  assert.equal(typeof internals.welcomeRememberHost, "function");
+
+  assert.equal(internals.cloneSettings({ plugin: { welcomeSeen: true } }).plugin.welcomeSeen, true, "saving settings must not un-acknowledge the welcome");
+  assert.equal(internals.cloneSettings({}).plugin.welcomeSeen, false);
+
+  const source = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
+  assert.match(source, /hostWelcomeSeen\(\)\.then\(showIfUnknown\)/u, "the host is consulted before the dialog opens");
+  assert.match(source, /welcomeRememberHost\(\);/u, "closing also writes the host copy");
+  assert.match(source, /welcomeSettingsLabel: "[^"]+"/u, "the settings page can turn the welcome back on");
+});
+
 test("a reloaded bundle replaces its stylesheet instead of trusting the old one", () => {
   const source = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
   assert.ok(
@@ -1555,7 +1630,11 @@ test("the welcome dialog is a portal modal that fires on activation", () => {
   assert.ok(source.includes("requestWelcome({ force: true })"), "the activation prompt always shows it");
   assert.ok(source.includes("!!welcomeSeen()") === false, "sanity: no stray comparison");
   assert.ok(source.includes("if (!welcomeSeen()) setOpen(true)") === false, "sanity: the mount check gained the pending flag");
-  assert.ok(source.includes("if (pending || !welcomeSeen()) setOpen(true)"), "the composer cell is the fallback trigger");
+  assert.ok(source.includes("if (pending) setOpen(true)"), "an activation outside the page still opens it");
+  assert.ok(
+    source.includes("else if (!welcomeSeen()) hostWelcomeSeen().then(showIfUnknown)"),
+    "the browser key is checked first, then the profile before the dialog covers the page",
+  );
   assert.ok(source.includes('localStorage.setItem(WELCOME_PENDING_KEY, "1")'), "an activation outside the page leaves a note");
   assert.ok(source.includes('"Escape"'), "Escape closes it");
   assert.ok(source.includes("onMouseDown"), "the backdrop closes it");
@@ -1836,7 +1915,7 @@ test("the host releases its routes when the plugin fiber is disposed", async () 
   });
 
   applyWith();
-  assert.equal(routes.size, 6, "every route is registered once");
+  assert.equal(routes.size, 7, "every route is registered once");
 
   // Disabling a Cordis plugin disposes its fiber, which runs every effect
   // disposer. The web server table must empty with it: a disposed plugin that
@@ -1847,6 +1926,7 @@ test("the host releases its routes when the plugin fiber is disposed", async () 
   assert.equal(routes.size, 0, "a disposed plugin leaves no route behind");
 
   applyWith();
-  assert.equal(routes.size, 6, "enabling the plugin again registers the same paths");
+  assert.equal(routes.size, 7, "enabling the plugin again registers the same paths");
+  assert.ok(routes.has("/dsh-windows-mcp/welcome"));
   assert.ok(routes.has("/dsh-windows-mcp/state"));
 });
