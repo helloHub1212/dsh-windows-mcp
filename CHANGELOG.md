@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.16] - 2026-12-04
+
+### Fixed
+
+- **The Settings page no longer claims a restart is pending forever.** Bridge
+  values are compared against the profile patch DSH actually merges, not the
+  inert carrier patch shipped in the package, and a pending restart is
+  recognised from the values the running bridge booted with — the banner clears
+  after the restart that applies them.
+- **`doctor` prints the rows that are in effect.** The "effective rows" section
+  now quotes the profile layer (or says plainly that the carrier defaults are
+  what it found), and calls out a bridge row that is still `disabled: true`
+  instead of leaving a silent "0 bridged".
+
 ## [0.2.15] - 2026-11-30
 
 ### Fixed

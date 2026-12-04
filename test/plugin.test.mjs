@@ -25,6 +25,10 @@ import { fileURLToPath } from "node:url";
 
 import plugin, { apply } from "../lib/index.js";
 import {
+  DEFAULT_SETTINGS,
+  writeSettings,
+} from "../lib/settings.js";
+import {
   bridgeOverrideBlock,
   createPrepare,
   currentProfileDirectory,
@@ -1473,6 +1477,97 @@ test("the settings payload carries the values behind Restore defaults", async ()
   assert.equal(typeof body.defaults, "object", "the page cannot restore what it is not told");
   assert.equal(body.defaults.plugin.lazyTools, true);
   assert.equal(body.defaults.bridge.disableFlash, true, "the flash border is off by default");
+});
+
+test("the settings page judges itself by the profile patch, not the shipped carrier", async () => {
+  // The carrier patch in the package is inert: DSH merges the profile layer.
+  // Comparing against the carrier made every bridge edit report "restart to
+  // apply" forever, because that file never contains the machine block.
+  const home = mkdtempSync(join(tmpdir(), "dsh-windows-mcp-applied-"));
+  const profile = join(home, "profiles", "desktop");
+  mkdirSync(join(profile, "node_modules", "dsh-windows-mcp"), { recursive: true });
+  process.env.DSH_HOME = home;
+
+  const bridge = {
+    toolCallTimeoutMs: 120000,
+    excludeTools: ["App", "PowerShell", "FileSystem"],
+    screenshotScale: 1,
+    screenshotBackend: "auto",
+    disableFlash: true,
+  };
+  writeSettings({ bridge }, home);
+  writeFileSync(
+    join(profile, "cordis.patch.yml"),
+    withBridgeOverride(
+      "- id: agent-default-model\n  name: \"@deepseek-ai/dsh-agent-default-model\"\n",
+      bridgeOverrideBlock("C:\\uv\\windows-mcp.exe", { stamp: "2026-12-01T00:00:00.000Z", version: "0.9.1", settings: bridge }),
+    ),
+    "utf8",
+  );
+
+  const fresh = await import(`../lib/index.js?applied=${Date.now()}`);
+  const routes = new Map();
+  fresh.apply({
+    logger: { warn() {} },
+    inject(services, callback) {
+      if (services.includes("webServer")) {
+        callback({ webServer: { register(candidate) { routes.set(candidate.path, candidate); return () => {}; } }, get: () => undefined });
+        return;
+      }
+      callback({ tools: { register() { return () => {}; }, guard() { return () => {}; }, schemas: () => [] } });
+    },
+  });
+
+  const read = () => {
+    const response = fakeResponse();
+    routes.get("/dsh-windows-mcp/settings").handler(fakeRequest("GET"), response);
+    assert.equal(response.status, 200);
+    return JSON.parse(response.body);
+  };
+
+  const before = read();
+  assert.equal(before.bridge.screenshotScale, 1, "the page reports the row the bridge booted with");
+  assert.equal(before.applied, true, "matching values are applied even though the carrier always says otherwise");
+  assert.equal(before.restartRequired, false, "no permanent restart banner");
+
+  // Another edit is pending until the host restarts: the running bridge still
+  // holds the values it booted with, so the banner must come back once.
+  const post = fakeResponse();
+  routes.get("/dsh-windows-mcp/settings").handler(
+    fakeRequest("POST", JSON.stringify({ settings: { bridge: { ...bridge, screenshotScale: 0.5 } } })),
+    post,
+  );
+  assert.equal(post.status, 200, post.body);
+  const after = JSON.parse(post.body);
+  assert.equal(after.restartRequired, true, "a fresh write still waits for a restart");
+
+  // The host writes the row, then the bridge reads it on the next boot.
+  writeFileSync(
+    join(profile, "cordis.patch.yml"),
+    withBridgeOverride(
+      "- id: agent-default-model\n  name: \"@deepseek-ai/dsh-agent-default-model\"\n",
+      bridgeOverrideBlock("C:\\uv\\windows-mcp.exe", { stamp: "2026-12-01T00:10:00.000Z", version: "0.9.1", settings: { ...bridge, screenshotScale: 0.5 } }),
+    ),
+    "utf8",
+  );
+
+  const reloaded = await import(`../lib/index.js?applied-reload=${Date.now()}`);
+  const routes2 = new Map();
+  reloaded.apply({
+    logger: { warn() {} },
+    inject(services, callback) {
+      if (services.includes("webServer")) {
+        callback({ webServer: { register(candidate) { routes2.set(candidate.path, candidate); return () => {}; } }, get: () => undefined });
+        return;
+      }
+      callback({ tools: { register() { return () => {}; }, guard() { return () => {}; }, schemas: () => [] } });
+    },
+  });
+  const afterRestart = fakeResponse();
+  routes2.get("/dsh-windows-mcp/settings").handler(fakeRequest("GET"), afterRestart);
+  const settled = JSON.parse(afterRestart.body);
+  assert.equal(settled.applied, true, "a restart settles the pending change");
+  assert.equal(settled.restartRequired, false);
 });
 
 test("the welcome acknowledgement lives in the profile, not only in the browser", async () => {
