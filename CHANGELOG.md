@@ -4,6 +4,26 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.18] - 2026-12-05
+
+### Changed
+
+- **`doctor` explains a skipped profile layer.** When the profile patch has no
+  machine-written marker (or is missing), the report now says which file it
+  looked at and why the carrier rows are what it printed, instead of silently
+  pointing at the package copy. A hand-written bridge row outside the marker
+  block is also called out, with the exact markers to wrap it in.
+- **`doctor` recognises a bridge row that cannot start.** `-m stdio` in `args`
+  is flagged: `windows-mcp serve` only accepts `--transport stdio`, and the
+  child exits in under a second, which otherwise reads exactly like a row that
+  was never merged.
+
+### Documentation
+
+- Troubleshooting entries for the Tk-based consent overlay (embeddable Python
+  has no `tkinter`), the `key-value` placeholder package versus
+  `py-key-value-aio`, and input injection failing while read-only tools work.
+
 ## [0.2.17] - 2026-12-05
 
 ### Fixed

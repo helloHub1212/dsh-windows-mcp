@@ -251,6 +251,9 @@ Windows-MCP 也能作为后台服务运行。上游的 `windows-mcp install` 会
 | 点击位置偏了，或截图比屏幕小 | 截图被缩小了。出现缩放时 `Screenshot` 会打印 `Screenshot Coordinate Scale`：把图像像素坐标乘以这个系数再交给 `Click` / `Move` / `Scroll`；也可以把 `WINDOWS_MCP_SCREENSHOT_SCALE` 设为 `1.0`（慢一些，但像素与屏幕一致）。上游的 `Click` 没有落点预演，也没有窗口/区域约束。 |
 | 自己在动鼠标键盘时所有工具都报 `USER_CONTROL` | 上游把最近 10 秒内的物理输入视为你收回了控制权，会拒绝**全部**工具，包括 `Screenshot` / `Snapshot`，直到 `wait_seconds` 归零。把手离开鼠标键盘约十秒即可。 |
 | 重装报 `uv exited with code 2`，之后 DSH 起不来 | 桥正从要重装的那个版本运行。Windows 锁定运行中的 `windows-mcp.exe`，就地重装会删掉环境的一部分又无法完成。安装器现在会在启动 uv 之前拒绝，并点名占用的进程；请切到另一个已安装版本（或禁用桥）、重启 DSH 后再装。目录被占用属于本机问题，不会再被报成镜像失败。 |
+| 行是 `disabled: false` 却仍是 `0 bridged` | 子进程起来后立刻退出了。常见原因是参数写错：`windows-mcp serve` 只接受 `--transport stdio`，写成 `-m stdio` 会直接报错退出。`doctor` 会打印生效行并对 `-m` 给出警告；请在 **设置 → 桌面** 里修正这一行。手工装工具链时还缺 `py-key-value-aio` 和 `cachetools`——PyPI 上名为 `key-value` 的包是个占位包，两个都不提供。 |
+| `ControlStatus` 是 `ready`，`Click` 却报 `CONTROL_UNAVAILABLE` | 同意浮层依赖 Tk。嵌入式 Python 没有 `tkinter`，浮层画不出来，于是每次直接调用都被拒。把 `~/.windows-mcp/config.toml` 里的 `consent_countdown_seconds` 设为 `0`（或设 `[control] enabled = false`，同时去掉蓝框和光标环）。 |
+| 只读工具有效，输入类工具报 `SetCursorPos(...) failed` | 进程无法向当前桌面注入输入。前台窗口是管理员权限、进程在别的桌面/会话，或手工 venv 继承了不同的令牌，都会这样；只读工具不受影响。优先用 **设置 → 桌面** 装出来的工具链，并让 DSH 以非管理员身份运行。 |
 
 ## 安全
 

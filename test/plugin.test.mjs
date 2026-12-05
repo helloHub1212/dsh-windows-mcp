@@ -250,6 +250,45 @@ test("windows_mcp_doctor registers and produces a usable report", async () => {
   assert.deepEqual(Object.keys(definition.output.schema.properties), ["report"]);
 });
 
+test("the doctor says why the profile layer was skipped", async () => {
+  const home = mkdtempSync(join(tmpdir(), "dsh-windows-mcp-marker-"));
+  const profile = join(home, "profiles", "desktop");
+  mkdirSync(join(profile, "node_modules", "dsh-windows-mcp"), { recursive: true });
+  // A hand-written row without the machine block is ignored by the loader; the
+  // diagnostic must name that instead of silently quoting the carrier.
+  writeFileSync(
+    join(profile, "cordis.patch.yml"),
+    '- id: windows-mcp-bridge\n  name: "@deepseek-ai/dsh-mcp-client"\n  disabled: true\n',
+    "utf8",
+  );
+  const previous = process.env.DSH_HOME;
+  process.env.DSH_HOME = home;
+
+  try {
+    const fresh = await import(`../lib/index.js?marker=${Date.now()}`);
+    const registered = [];
+    fresh.apply({
+      logger: { warn() {} },
+      inject(services, callback) {
+        if (services.includes("tools")) {
+          callback({ tools: { register(definition) { registered.push(definition); return () => {}; } } });
+          return;
+        }
+        callback({ webServer: { register() { return () => {}; } }, get: () => undefined });
+      },
+    });
+
+    const doctor = registered.find((entry) => entry.name === "windows_mcp_doctor");
+    const output = await doctor.execute({});
+    assert.match(output.report, /no profile layer is in effect/u);
+    assert.match(output.report, /no machine-written marker/u);
+    assert.match(output.report, /wrap it in `# >>> dsh-windows-mcp/u, "the advice names the marker the writer uses");
+  } finally {
+    if (previous === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = previous;
+  }
+});
+
 test("the host registers the Computer Use state route and answers GET", async () => {
   const home = mkdtempSync(join(tmpdir(), "dsh-windows-mcp-state-"));
   process.env.DSH_HOME = home;
