@@ -1260,6 +1260,46 @@ test("the pill stays English without a locale service and follows the browser ot
   assert.equal(mountPill(other.exportsObject).pill.props["aria-label"], "Computer Use", "only Chinese is translated");
 });
 
+test("the copy follows a locale service that arrives after the plugin starts", () => {
+  const { exportsObject } = loadClientBundle("zh-CN");
+  let handover = null;
+  const { pill } = mountPill(exportsObject, {
+    get() {
+      return undefined;
+    },
+    inject(names, callback) {
+      handover = { names, callback };
+    },
+  });
+
+  assert.equal(pill.props["aria-label"], "AI 控制电脑", "the browser language covers the window before the host resolves");
+  assert.ok(handover, "a missing service is retried through inject instead of being cached as absent");
+  assert.deepEqual(handover.names, ["locale"]);
+
+  const service = { getLocale() { return { active: "en-US" }; } };
+  handover.callback({ get(name) { return name === "locale" ? service : undefined; } });
+
+  assert.equal(exportsObject.__internals.copy().pillLabel, "Computer Use", "the late service wins over the browser language");
+  assert.equal(exportsObject.__internals.hostLanguage(), "en-US");
+});
+
+test("a missing locale service stays a fallback, not a cached verdict", () => {
+  const { exportsObject } = loadClientBundle("zh-CN");
+  exportsObject.apply({
+    get() {
+      return undefined;
+    },
+    slots: {
+      inject(_name, callback) { callback(); },
+      register() { return {}; },
+    },
+  });
+  assert.equal(exportsObject.__internals.copy().pillLabel, "AI 控制电脑");
+  exportsObject.__internals.noteLocale({ getLocale() { return { active: "en" }; } });
+  assert.equal(exportsObject.__internals.copy().pillLabel, "Computer Use");
+  assert.equal(exportsObject.__internals.hostLanguage(), "en");
+});
+
 test("the page explains a missing uv and surfaces a refused install", () => {
   const { exportsObject } = loadClientBundle();
   const internals = exportsObject.__internals;

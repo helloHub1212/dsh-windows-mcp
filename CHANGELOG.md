@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.17] - 2026-12-05
+
+### Fixed
+
+- **The composer pill follows the language picked in DSH.** Switching DSH to
+  English now turns the pill, its tooltip and its accessible name English (and
+  back), instead of staying on the language the browser reports. The locale
+  service is re-checked when it arrives after startup and the pill repaints as
+  soon as the host changes language.
+
 ## [0.2.16] - 2026-12-04
 
 ### Fixed
