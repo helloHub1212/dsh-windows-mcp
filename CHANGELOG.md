@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.19] - 2026-12-05
+
+### Fixed
+
+- **Lazy tools hides the bridged schemas again on DSH 0.2.3.** The tool
+  registry dropped `schemas()` from its public surface; the gate read names
+  through that call, so a missing method turned into an empty deny list and all
+  eighteen `mcp__windows__*` definitions were sent with the first request. The
+  deny list now comes from `view(scope).restrictableNames` — the same view
+  `restrict()` validates against — with `definitions()`/`schemas()` as fallbacks,
+  so old and new builds are both gated.
+- **`doctor` and `windows_desktop` survive the same rename.** The registry probe
+  moved into one helper; the tool count and the capability dump no longer read
+  as zero when a build stops exposing `schemas()`, and a runtime that offers
+  neither spelling says so instead of reporting nothing registered.
+
 ## [0.2.18] - 2026-12-05
 
 ### Changed

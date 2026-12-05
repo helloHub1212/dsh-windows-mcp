@@ -593,6 +593,74 @@ test("lazy tools reveal the desktop capabilities only on demand", async () => {
 });
 
 
+test("a registry without schemas() still hides the bridged tools", async () => {
+  const home = mkdtempSync(join(tmpdir(), "dsh-windows-mcp-view-"));
+  process.env.DSH_HOME = home;
+  const fresh = await import(`../lib/index.js?view=${Date.now()}`);
+
+  const routes = new Map();
+  const events = new Map();
+  const restricted = new Map();
+  const catalog = [
+    ["mcp__windows__Screenshot", {}],
+    ["mcp__windows__Click", {}],
+    ["windows_desktop", {}],
+    ["bash", {}],
+  ];
+  // 0.2.3 drops `schemas()` from the public registry surface; the names come
+  // from `view(scope).restrictableNames`, which is what `restrict()` validates
+  // against. A build that offers only the old spelling must still be gated.
+  const viewFor = () => ({ visible: new Map(), registrations: new Map(), knownNames: new Set(catalog.map(([name]) => name)), restrictableNames: new Set(catalog.map(([name]) => name)) });
+  const tools = {
+    view: () => viewFor(),
+    register() { return () => {}; },
+    guard() { return () => {}; },
+  };
+  const agent = {
+    id: "view-only",
+    ctx: {
+      get: (key) => (key === "tools" ? {
+        view: () => viewFor(),
+        restrict(filter) {
+          restricted.set("view-only", filter.deny ?? []);
+          return () => restricted.delete("view-only");
+        },
+      } : undefined),
+    },
+  };
+
+  fresh.apply({
+    logger: { warn() {} },
+    on(event, listener) { events.set(event, listener); },
+    inject(services, callback) {
+      if (services.includes("webServer")) {
+        callback({
+          webServer: { register(candidate) { routes.set(candidate.path, candidate); return () => {}; } },
+          get: () => undefined,
+        });
+        return;
+      }
+      callback({ tools });
+    },
+  });
+
+  events.get("agent/created")({ agent, source: "user" });
+  assert.deepEqual(
+    [...restricted.get("view-only")].sort(),
+    ["mcp__windows__Click", "mcp__windows__Screenshot", "windows_desktop"],
+    "an ungranted session hides the bridged tools even without schemas()",
+  );
+
+  const enabled = fakeResponse();
+  routes.get("/dsh-windows-mcp/state").handler(fakeRequest("POST", '{"enabled":true,"sessionId":"view-only"}'), enabled);
+  assert.equal(enabled.status, 200);
+  assert.deepEqual(
+    [...restricted.get("view-only")].sort(),
+    ["mcp__windows__Click", "mcp__windows__Screenshot"],
+    "a granted session keeps only the reveal entry visible",
+  );
+});
+
 test("the Computer Use switch truly hides the bridged tools and refuses them", async () => {
   const home = mkdtempSync(join(tmpdir(), "dsh-windows-mcp-gate-"));
   process.env.DSH_HOME = home;
