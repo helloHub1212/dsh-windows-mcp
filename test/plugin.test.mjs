@@ -661,6 +661,54 @@ test("a registry without schemas() still hides the bridged tools", async () => {
   );
 });
 
+test("disabling the plugin releases the restrictions it put on agents", async () => {
+  const home = mkdtempSync(join(tmpdir(), "dsh-windows-mcp-dispose-"));
+  process.env.DSH_HOME = home;
+  const fresh = await import(`../lib/index.js?dispose=${Date.now()}`);
+
+  const events = new Map();
+  const restricted = new Map();
+  const effects = [];
+  const catalog = [["mcp__windows__Screenshot", {}], ["windows_desktop", {}]];
+  const agent = {
+    id: "keep",
+    ctx: {
+      get: (key) => (key === "tools" ? {
+        restrict(filter) {
+          restricted.set("keep", filter.deny ?? []);
+          return () => restricted.delete("keep");
+        },
+      } : undefined),
+    },
+  };
+
+  fresh.apply({
+    logger: { warn() {} },
+    on(event, listener) { events.set(event, listener); },
+    effect(factory) { effects.push(factory()); return () => {}; },
+    inject(services, callback) {
+      if (services.includes("webServer")) {
+        callback({ webServer: { register() { return () => {}; } }, get: () => undefined });
+        return;
+      }
+      callback({ tools: { schemas: () => catalog, register() { return () => {}; }, guard() { return () => {}; } } });
+    },
+  });
+
+  events.get("agent/created")({ agent, source: "user" });
+  assert.deepEqual(
+    [...restricted.get("keep")].sort(),
+    ["mcp__windows__Screenshot", "windows_desktop"],
+    "an ungranted session is restricted while the plugin runs",
+  );
+
+  for (const dispose of effects) dispose();
+  assert.equal(restricted.has("keep"), false, "the agent scope gets its mask back when the plugin is disposed");
+
+  events.get("tools/change")?.();
+  assert.equal(restricted.has("keep"), false, "a late tools/change must not re-apply the mask after disposal");
+});
+
 test("the Computer Use switch truly hides the bridged tools and refuses them", async () => {
   const home = mkdtempSync(join(tmpdir(), "dsh-windows-mcp-gate-"));
   process.env.DSH_HOME = home;

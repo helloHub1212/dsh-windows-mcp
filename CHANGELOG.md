@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.20] - 2026-12-07
+
+### Fixed
+
+- **Disabling the plugin gives the agents back their tools.** The per-agent
+  `tools.restrict({ deny })` handles live on the agents' scopes, not on this
+  plugin's fiber, so nothing released them when the plugin was disabled or
+  uninstalled. A same-named tool registered afterwards stayed invisible, and
+  re-enabling stacked a second mask that no instance owned. The gate now
+  registers its own cleanup: it stops applying, releases every handle and then
+  ignores the `tools/change` echo that disposing a restriction emits.
+
 ## [0.2.19] - 2026-12-05
 
 ### Fixed
