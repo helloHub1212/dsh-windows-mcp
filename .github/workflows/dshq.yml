@@ -22,9 +22,12 @@ jobs:
     uses: Seramys/dshq/.github/workflows/badge.yml@64a79cb07955ecd796a08d0d3febbd095ebaa402 # v1
     with:
       plugin: .
-      # Report-only for now: the mock runtime reports `effects/no-leak-on-unload`
-      # and `hmr/preserve-state` errors for this plugin while the same version
-      # scores 100/clean in dshq's real-DSH sandbox, and the plugin's own tests
-      # dispose and re-apply cleanly. Keep the numbers visible without blocking
-      # every push on a harness disagreement.
-      fail-on: never
+      # The mock runtime reports two lifecycle errors for this plugin while the
+      # same version scores 100/clean in dshq's real-DSH sandbox, and the
+      # plugin's own disposal tests pass. Both findings point at the harness
+      # invoking injected callbacks without a context (`inject: Cannot read
+      # properties of undefined (reading 'effect')`), which cordis never does.
+      # Accepted here rather than silenced with `fail-on: never` so any other
+      # regression still turns the check red.
+      accept: "effects/no-leak-on-unload:dispose,hmr/preserve-state:hmr"
+      fail-on: broken
