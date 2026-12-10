@@ -1,11 +1,10 @@
 name: dshq
 
-# 第三方质量检查（只读分析，不执行插件代码）。
-# 徽章不进仓库：每次跑完重新渲染，推到 gh-pages，README 引用那一份。
+# Third-party static quality check. Runs `--no-runtime`: the plugin is analysed,
+# never executed, and nothing is written back to the repository.
 #
-# 分数来自 dshq 的真实模式（Docker 沙箱里跑一个真实 DSH 进程）：
-#   100 / clean。
-# CI 里用 --no-runtime 只做静态分析，结果稳定，也不执行插件。
+# The reusable workflow is pinned to a commit rather than the moving `v1` tag:
+# a tag can be re-pointed at any time, and this job runs on every push.
 
 on:
   push:
@@ -13,12 +12,14 @@ on:
   pull_request:
   workflow_dispatch:
 
+# The scan only reads the checkout. Publish-badge is left off (its default), so
+# the job never needs a token that can push branches.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   quality:
-    uses: Seramys/dshq/.github/workflows/badge.yml@v1
+    uses: Seramys/dshq/.github/workflows/badge.yml@64a79cb07955ecd796a08d0d3febbd095ebaa402 # v1
     with:
       plugin: .
       fail-on: broken

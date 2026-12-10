@@ -14,7 +14,7 @@
 [![issues](https://img.shields.io/github/issues/helloHub1212/dsh-windows-mcp.svg)](https://github.com/helloHub1212/dsh-windows-mcp/issues)
 [![last commit](https://img.shields.io/github/last-commit/helloHub1212/dsh-windows-mcp.svg)](https://github.com/helloHub1212/dsh-windows-mcp/commits/main)
 [![stars](https://img.shields.io/github/stars/helloHub1212/dsh-windows-mcp.svg)](https://github.com/helloHub1212/dsh-windows-mcp/stargazers)
-[![dshq](https://raw.githubusercontent.com/helloHub1212/dsh-windows-mcp/gh-pages/dshq.svg)](https://github.com/helloHub1212/dsh-windows-mcp/actions/workflows/dshq.yml)
+[![dshq](https://github.com/helloHub1212/dsh-windows-mcp/actions/workflows/dshq.yml/badge.svg)](https://github.com/helloHub1212/dsh-windows-mcp/actions/workflows/dshq.yml)
 
 **Windows desktop automation for [DeepSeek Harness](https://github.com/sandbaseai/deepseek-harness-handbook)** — lets the DSH agent see your screen and drive your PC.
 
