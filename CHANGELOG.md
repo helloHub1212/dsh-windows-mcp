@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.21] - 2026-12-11
+
+### Fixed
+
+- **Hand-edited bridge values survive an install.** The profile patch row
+  replaces the whole `config`, so every reinstall used to restate this package's
+  defaults over whatever the user had typed — a `toolCallTimeoutMs` of their own
+  quietly dropped to the shipped value, which then showed up as randomly timing
+  out `Move`/`Click`/`Type`. The writer now reads the row already in the file
+  first and keeps its values, removes the old row instead of stacking a second
+  copy, and only overrides them when the settings page saves them.
+
+- **The tool gate keeps working on hosts that dropped `view()`.** DSH 0.15.0
+  reduced the tool registry to `getAll(scope)`/`names(scope)`; the listing probe
+  only knew `definitions()`/`schemas()`, answered "cannot see", and the reveal
+  tool returned nothing while the gate hid every bridged tool. The probe now
+  accepts those listings (and scoped calls), falls back to names for the deny
+  list, and the reveal tool asks with the calling agent's scope.
+
 ## [0.2.20] - 2026-12-07
 
 ### Fixed

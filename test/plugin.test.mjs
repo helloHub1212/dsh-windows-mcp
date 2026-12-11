@@ -661,6 +661,77 @@ test("a registry without schemas() still hides the bridged tools", async () => {
   );
 });
 
+test("a registry that only lists names still feeds the gate and the reveal tool", async () => {
+  const home = mkdtempSync(join(tmpdir(), "dsh-windows-mcp-getall-"));
+  process.env.DSH_HOME = home;
+  const fresh = await import(`../lib/index.js?getall=${Date.now()}`);
+
+  const events = new Map();
+  const restricted = new Map();
+  const definitions = new Map();
+  const routes = new Map();
+  const names = ["mcp__windows__Screenshot", "mcp__windows__Click", "windows_desktop", "bash"];
+  // DSH 0.15.0 keeps only register/include/getAll/names/restrict: no `view()`,
+  // no `definitions()`, no `schemas()`. A build that answers "cannot see" here
+  // used to reveal nothing and hide everything.
+  const tools = {
+    getAll: () => names.filter((name) => name.startsWith("mcp__windows__")).map((name) => ({ name, description: name, parameters: null })),
+    names: () => new Set(names),
+    register(definition) {
+      definitions.set(definition.name, definition);
+      return () => definitions.delete(definition.name);
+    },
+    guard() { return () => {}; },
+  };
+  const agent = {
+    id: "getall-only",
+    ctx: {
+      get: (key) => (key === "tools" ? {
+        names: () => new Set(names),
+        restrict(filter) {
+          restricted.set("getall-only", filter.deny ?? []);
+          return () => restricted.delete("getall-only");
+        },
+      } : undefined),
+    },
+  };
+
+  fresh.apply({
+    logger: { warn() {} },
+    on(event, listener) { events.set(event, listener); },
+    inject(services, callback) {
+      if (services.includes("webServer")) {
+        callback({
+          webServer: { register(candidate) { routes.set(candidate.path, candidate); return () => {}; } },
+          get: () => undefined,
+        });
+        return;
+      }
+      callback({ tools });
+    },
+  });
+
+  events.get("agent/created")({ agent, source: "user" });
+  assert.deepEqual(
+    [...restricted.get("getall-only")].sort(),
+    ["mcp__windows__Click", "mcp__windows__Screenshot", "windows_desktop"],
+    "the names-only registry is enough to hide the bridged tools",
+  );
+
+  const enabled = fakeResponse();
+  routes.get("/dsh-windows-mcp/state").handler(fakeRequest("POST", '{"enabled":true,"sessionId":"getall-only"}'), enabled);
+  assert.equal(enabled.status, 200);
+
+  const reveal = definitions.get("windows_desktop");
+  assert.ok(reveal !== undefined, "the reveal tool registers on a names-only build");
+  const answer = await reveal.execute({}, { agent });
+  assert.deepEqual(
+    answer.tools.map((tool) => tool.name).sort(),
+    ["mcp__windows__Click", "mcp__windows__Screenshot"],
+    "the catalog still comes back for a build without view()",
+  );
+});
+
 test("disabling the plugin releases the restrictions it put on agents", async () => {
   const home = mkdtempSync(join(tmpdir(), "dsh-windows-mcp-dispose-"));
   process.env.DSH_HOME = home;
@@ -2050,6 +2121,40 @@ test("writeBridgeOverride finds the profile, backs it up and writes the row", ()
 
   const missing = writeBridgeOverride(join(home, "nope.exe"), { home, warn() {} });
   assert.equal(missing.ok, false);
+});
+
+test("a reinstall keeps a hand-edited bridge value, a settings save overrides it", () => {
+  const home = mkdtempSync(join(tmpdir(), "dsh-windows-mcp-keep-"));
+  const profile = join(home, "profiles", "desktop");
+  mkdirSync(join(profile, "node_modules", "dsh-windows-mcp"), { recursive: true });
+  const patchFile = join(profile, "cordis.patch.yml");
+  writeFileSync(
+    patchFile,
+    ["- id: windows-mcp-bridge", "  config:", "    toolCallTimeoutMs: 45000", ""].join("\n"),
+    "utf8",
+  );
+  const executable = join(home, "windows-mcp.exe");
+  writeFileSync(executable, "", "utf8");
+  const settings = { toolCallTimeoutMs: 120000, excludeTools: ["App", "PowerShell", "FileSystem"], screenshotScale: 0.75, disableFlash: true };
+
+  // An install/activate rewrites the row but must not quietly reset a value the
+  // user typed into the patch layer by hand.
+  const installed = writeBridgeOverride(executable, { home, warn() {}, version: "0.2.21", settings });
+  assert.equal(installed.ok, true);
+  let rows = [];
+  if (yaml !== null) {
+    rows = yaml.load(readFileSync(patchFile, "utf8")).filter((entry) => entry?.id === "windows-mcp-bridge");
+    assert.equal(rows.length, 1, "the old row is replaced, not duplicated");
+    assert.equal(rows[0].config.toolCallTimeoutMs, 45000, "the hand edit survives the install");
+  }
+
+  const saved = writeBridgeOverride(executable, { home, warn() {}, version: "0.2.21", settings: { ...settings, toolCallTimeoutMs: 30000 }, authoritative: true });
+  assert.equal(saved.ok, true);
+  if (yaml !== null) {
+    rows = yaml.load(readFileSync(patchFile, "utf8")).filter((entry) => entry?.id === "windows-mcp-bridge");
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].config.toolCallTimeoutMs, 30000, "a settings-page save is the user's decision");
+  }
 });
 
 test("the profile writer prefers the profile this host booted", () => {
