@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **The tool gate stops flipping once per step on DSH 0.15.x.** `names(scope)`
+  answers `{ restrictable, known }` on that build, not a name array. `asList()`
+  returned `null` for it, the probe fell through to `getAll(scope)` — a view that
+  already has this gate's own deny applied — and the gate fed on its own output:
+  mask on → no bridged name visible → deny empty → mask lifted; mask off → 18
+  names visible → deny again. Every step rewrote the tool block at the head of the
+  prompt, so the whole prefix was re-prefilled and prompt caching never hit. The
+  probe now reads the object shape, and `desktopCatalog()` falls back to the
+  unscoped listing when the gate has hidden everything — otherwise the reveal tool
+  could never enumerate what it exists to reveal.
+
 ## [0.2.21] - 2026-12-11
 
 ### Fixed
