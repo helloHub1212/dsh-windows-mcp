@@ -755,6 +755,85 @@ test("a registry that only lists names still feeds the gate and the reveal tool"
   );
 });
 
+test("the reveal catalog falls back when the scoped listing still carries other tools", async () => {
+  const home = mkdtempSync(join(tmpdir(), "dsh-windows-mcp-scoped-"));
+  process.env.DSH_HOME = home;
+  const fresh = await import(`../lib/index.js?scoped=${Date.now()}`);
+
+  const events = new Map();
+  const restricted = new Map();
+  const definitions = new Map();
+  const routes = new Map();
+  const names = ["mcp__windows__Screenshot", "mcp__windows__Click", "windows_desktop", "bash", "pwsh"];
+  // A real host answers getAll(scope) with every tool the agent may see: the
+  // deny mask removes the bridged tools, but bash/pwsh/the reveal entry stay,
+  // so the scoped listing is NOT empty. The old "empty means fall back" rule
+  // therefore never fired, the bridged-name filter came up empty, and the
+  // reveal tool answered "Known capabilities: " with nothing in it — the
+  // desktop could never be revealed on a real host.
+  const tools = {
+    getAll: (scope) => {
+      const denied = scope === undefined ? [] : restricted.get(scope.id) ?? [];
+      return names
+        .filter((name) => !denied.includes(name))
+        .map((name) => ({ name, description: name, parameters: null }));
+    },
+    names: () => [...names],
+    register(definition) {
+      definitions.set(definition.name, definition);
+      return () => definitions.delete(definition.name);
+    },
+    guard() { return () => {}; },
+  };
+  const agent = {
+    id: "scoped-listing",
+    ctx: {
+      get: (key) => (key === "tools" ? {
+        names: () => ({ restrictable: new Set(names), known: new Set(names) }),
+        restrict(filter) {
+          restricted.set("scoped-listing", filter.deny ?? []);
+          return () => restricted.delete("scoped-listing");
+        },
+      } : undefined),
+    },
+  };
+
+  fresh.apply({
+    logger: { warn() {} },
+    on(event, listener) { events.set(event, listener); },
+    inject(services, callback) {
+      if (services.includes("webServer")) {
+        callback({
+          webServer: { register(candidate) { routes.set(candidate.path, candidate); return () => {}; } },
+          get: () => undefined,
+        });
+        return;
+      }
+      callback({ tools });
+    },
+  });
+
+  events.get("agent/created")({ agent, source: "user" });
+  assert.ok(
+    restricted.has("scoped-listing"),
+    "the gate denies the bridged tools before anything is revealed",
+  );
+
+  const enabled = fakeResponse();
+  routes.get("/dsh-windows-mcp/state").handler(fakeRequest("POST", '{"enabled":true,"sessionId":"scoped-listing"}'), enabled);
+  assert.equal(enabled.status, 200);
+
+  const reveal = definitions.get("windows_desktop");
+  assert.ok(reveal !== undefined, "the reveal tool is registered");
+  const answer = await reveal.execute({}, { agent });
+  assert.deepEqual(
+    answer.tools.map((tool) => tool.name).sort(),
+    ["mcp__windows__Click", "mcp__windows__Screenshot"],
+    "the reveal tool still enumerates the bridged tools when the scoped listing is non-empty",
+  );
+  assert.deepEqual([...answer.revealed].sort(), ["mcp__windows__Click", "mcp__windows__Screenshot"]);
+});
+
 test("disabling the plugin releases the restrictions it put on agents", async () => {
   const home = mkdtempSync(join(tmpdir(), "dsh-windows-mcp-dispose-"));
   process.env.DSH_HOME = home;
