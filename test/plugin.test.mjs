@@ -675,8 +675,16 @@ test("a registry that only lists names still feeds the gate and the reveal tool"
   // no `definitions()`, no `schemas()`. A build that answers "cannot see" here
   // used to reveal nothing and hide everything.
   const tools = {
-    getAll: () => names.filter((name) => name.startsWith("mcp__windows__")).map((name) => ({ name, description: name, parameters: null })),
-    names: () => new Set(names),
+    // The scoped listing is the view the agent sees, so it has to honour the deny
+    // mask the gate installs — that is what `getAll(scope)` answers with.
+    getAll: (scope) => {
+      const denied = scope === undefined ? [] : restricted.get(scope.id) ?? [];
+      return names
+        .filter((name) => name.startsWith("mcp__windows__") && !denied.includes(name))
+        .map((name) => ({ name, description: name, parameters: null }));
+    },
+    // 0.15.x answers `{ restrictable, known }` here, not a bare name set.
+    names: () => ({ restrictable: new Set(names), known: new Set(names) }),
     register(definition) {
       definitions.set(definition.name, definition);
       return () => definitions.delete(definition.name);
@@ -687,7 +695,7 @@ test("a registry that only lists names still feeds the gate and the reveal tool"
     id: "getall-only",
     ctx: {
       get: (key) => (key === "tools" ? {
-        names: () => new Set(names),
+        names: () => ({ restrictable: new Set(names), known: new Set(names) }),
         restrict(filter) {
           restricted.set("getall-only", filter.deny ?? []);
           return () => restricted.delete("getall-only");
@@ -716,6 +724,21 @@ test("a registry that only lists names still feeds the gate and the reveal tool"
     [...restricted.get("getall-only")].sort(),
     ["mcp__windows__Click", "mcp__windows__Screenshot", "windows_desktop"],
     "the names-only registry is enough to hide the bridged tools",
+  );
+
+  // The next step must reach the same decision. A deny list derived from the view
+  // it already restricts reads as empty once the mask is on, so the gate lifts its
+  // own mask and re-installs it on alternating steps — one tool-block rewrite per
+  // step, and no prefix cache hit ever.
+  await events.get("agent/pre-step")({ agent }, () => ({ kind: "enter", messages: [] }));
+  assert.ok(
+    restricted.has("getall-only"),
+    "the mask survives the next step instead of being released",
+  );
+  assert.deepEqual(
+    [...restricted.get("getall-only")].sort(),
+    ["mcp__windows__Click", "mcp__windows__Screenshot", "windows_desktop"],
+    "the gate does not read its own mask",
   );
 
   const enabled = fakeResponse();
