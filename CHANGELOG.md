@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.23] - 2026-12-14
+
+### Fixed
+
+- **The reveal tool finds the bridged tools when the scoped listing still shows
+  other tools.** On a real host the scoped listing carries every non-bridged
+  tool (`bash`, `pwsh`, the reveal entry itself), so it is never empty while the
+  gate masks the bridged ones. `desktopCatalog()` only fell back when the
+  listing was empty, then filtered for `mcp__windows__*` and came up with
+  nothing, so `windows_desktop` answered `Known capabilities:` with nothing
+  under it and lazy mode was unusable. It now falls back to the unscoped listing
+  whenever the bridged-name filter yields no capability.
+
 ## [0.2.22] - 2026-12-12
 
 ### Fixed
