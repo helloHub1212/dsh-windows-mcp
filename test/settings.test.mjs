@@ -201,6 +201,30 @@ test("mirror candidates honour a pinned mirror and keep the shipped order otherw
   assert.deepEqual(mirrorCandidates("nope").map((mirror) => mirror.id), MIRROR_CANDIDATES.map((mirror) => mirror.id));
 });
 
+test("the settings validate the computer-use subagent fields", () => {
+  assert.equal(DEFAULT_SETTINGS.plugin.subagentEnabled, true, "the subagent entry ships on");
+  assert.equal(DEFAULT_SETTINGS.plugin.subagentProvider, "");
+  assert.equal(DEFAULT_SETTINGS.plugin.subagentModel, "");
+
+  const normal = normalizeSettings({
+    plugin: { subagentEnabled: false, subagentProvider: "  test-provider  ", subagentModel: " test-model " },
+  });
+  assert.equal(normal.settings.plugin.subagentEnabled, false);
+  assert.equal(normal.settings.plugin.subagentProvider, "test-provider");
+  assert.equal(normal.settings.plugin.subagentModel, "test-model");
+  assert.deepEqual(normal.problems, []);
+
+  const bad = normalizeSettings({
+    plugin: { subagentEnabled: "yes", subagentProvider: "x".repeat(201), subagentModel: "a\nb" },
+  });
+  assert.equal(bad.settings.plugin.subagentEnabled, true, "a non-boolean falls back to the default");
+  assert.equal(bad.settings.plugin.subagentProvider, "", "an oversized provider is ignored");
+  assert.equal(bad.settings.plugin.subagentModel, "", "a control character is ignored");
+  assert.ok(bad.problems.includes("plugin.subagentEnabled"));
+  assert.ok(bad.problems.includes("plugin.subagentProvider"));
+  assert.ok(bad.problems.includes("plugin.subagentModel"));
+});
+
 test("the host registers the settings route and answers GET/POST", async () => {
   const home = mkdtempSync(join(tmpdir(), "dwmc-settings-route-"));
   process.env.DSH_HOME = home;

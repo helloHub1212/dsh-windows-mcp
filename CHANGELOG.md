@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.24] - 2026-12-16
+
+### Added
+
+- **Computer Use subagent.** The main model can delegate a whole Windows
+  desktop task through `windows_computer_use` to a dedicated subagent with its
+  own prompt, and receives its final report. The settings page adds a switch
+  for the subagent entry and a provider/model selector for new subagents
+  (default: follow the main model).
+- **Desktop control panel sidebar entry.** The Desktop page now also appears in
+  the main sidebar as a top-level panel. It reuses the existing settings page,
+  so dependency, bridge, update, subagent, and tool-exposure controls are
+  reachable directly from the sidebar without opening Settings.
+
 ## [0.2.23] - 2026-12-14
 
 ### Fixed

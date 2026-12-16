@@ -139,12 +139,13 @@ The check measures all seven candidates — PyPI plus the USTC, Aliyun, Tencent 
 
 ### Settings page and the star button
 
-Everything above, plus a few knobs that do not belong on a plugin card, lives in **Settings → Desktop** — a new entry in the settings sidebar, next to the other plugins' pages:
+Everything above, plus a few knobs that do not belong on a plugin card, lives in **Settings → Desktop** — a new entry in the settings sidebar, next to the other plugins' pages. The same page is also available directly as a **Desktop** entry in the main sidebar's control panel.
 
 - **Dependency** — install, reinstall, update, roll back, and a **Point the bridge at it** action, with the live installer log and the patched row's target. The plugin's own page only carries a pointer to this card.
 - **Bridge** — `toolCallTimeoutMs`, the screenshot scale, the capture backend, upstream's flash overlay, and the three tools the bridge may exclude (`App`, `PowerShell`, `FileSystem`). These are written into the bridge row of your profile's `cordis.patch.yml` (timestamped backup first), so **they apply after DSH restarts**; the page states which row is in effect.
 - **Updates** — whether the plugin checks for a newer Windows-MCP on boot, and the mirror policy: `auto` keeps the measured ranking, an explicit mirror pins it, and the official index always stays as the last resort.
 - **Tool exposure** — **Grant new sessions by default** (off by default): when checked, a conversation that has not touched the pill yet — new sessions and their subagents included — starts with the desktop granted, and the pill still overrides it per session; unchecked, a grant covers only the session it was switched on in. **Lazy tools** (on by default): the model sees a single `windows_desktop` entry instead of eighteen schemas, calls it, and from the next step the desktop tools it revealed are in the tool table. Turn it off to send every schema on every step.
+- **Computer Use subagent** — **Enable the Computer Use subagent** (on by default): the main model gets a `windows_computer_use` entry that hands a self-contained desktop task to a dedicated subagent with its own prompt and returns its final report. The subagent inherits this session's Computer Use grant and cannot call itself recursively. **Subagent model** picks a provider and model for new subagents, or stays on *Follow main model*.
 - **About** — the plugin version, the repository link, and a **Star** button that opens the project on GitHub in a new tab.
 
 Saving is atomic (`$DSH_HOME/dsh-windows-mcp.settings.json`). A value out of range is clamped to its default and reported instead of being written silently, and a change that leaves the bridge row untouched does not rewrite the patch layer at all. **Revert** restores the defaults in the form.

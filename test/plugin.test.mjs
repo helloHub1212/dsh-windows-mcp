@@ -226,7 +226,7 @@ test("windows_mcp_doctor registers and produces a usable report", async () => {
     },
   });
 
-  assert.equal(registered.length, 2, "the doctor and the lazy-tool entry are both registered");
+  assert.equal(registered.length, 3, "the doctor, the lazy-tool entry and the computer-use entry are registered");
   const definition = registered.find((candidate) => candidate.name === "windows_mcp_doctor");
   assert.ok(definition, "the doctor is registered");
   assert.equal(definition.name, "windows_mcp_doctor");
@@ -248,6 +248,138 @@ test("windows_mcp_doctor registers and produces a usable report", async () => {
   assert.equal(blocks[0].type, "text");
   assert.equal(blocks[0].text, output.report);
   assert.deepEqual(Object.keys(definition.output.schema.properties), ["report"]);
+});
+
+test("windows_computer_use delegates to the dedicated computer-use subagent", async () => {
+  const home = mkdtempSync(join(tmpdir(), "dsh-windows-mcp-subagent-"));
+  process.env.DSH_HOME = home;
+  writeFileSync(join(home, "dsh-windows-mcp.settings.json"), JSON.stringify({ plugin: { autoCheckUpdates: false } }), "utf8");
+  const fresh = await import(`../lib/index.js?subagent=${Date.now()}`);
+
+  const routes = new Map();
+  const registered = [];
+  const presets = [];
+  const activations = [];
+  const subagents = {
+    async startActivation(spec) {
+      activations.push(spec);
+      return {
+        childId: "child-1",
+        name: "computer use",
+        result: Promise.resolve({ output: [{ type: "text", text: "Opened Notepad" }], stopReason: "completed" }),
+        dispose() {},
+      };
+    },
+  };
+  const agentPresets = {
+    register(definition) {
+      presets.push(definition);
+      return Promise.resolve(() => {});
+    },
+  };
+  const tools = {
+    schemas: () => [],
+    register(definition) {
+      registered.push(definition);
+      return () => {};
+    },
+    guard() {
+      return () => {};
+    },
+  };
+  const services = { tools, agentPresets, subagents };
+  const warning = [];
+  fresh.apply({
+    logger: { warn(message) { warning.push(String(message)); } },
+    on() {},
+    get: (name) => services[name],
+    inject(names, callback) {
+      const scoped = {
+        tools,
+        agentPresets,
+        subagents,
+        get: (name) => services[name],
+        on() {},
+      };
+      if (names.includes("webServer")) {
+        scoped.webServer = { register(route) { routes.set(route.path, route); return () => {}; } };
+      }
+      callback(scoped);
+    },
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.deepEqual(warning, [], "apply must register both halves without warnings");
+  assert.equal(presets.length, 1, "the dedicated preset is registered");
+  assert.equal(presets[0].id, "windows-computer-use");
+  assert.equal(presets[0].plugins.length, 1);
+  assert.equal(presets[0].plugins[0].name, "@deepseek-ai/dsh-persona");
+  assert.equal(presets[0].plugins[0].config.complete, true);
+  assert.match(presets[0].plugins[0].config.prefix, /windows_desktop/);
+
+  const tool = registered.find((definition) => definition.name === "windows_computer_use");
+  assert.ok(tool, "the delegation entry is registered");
+  assert.deepEqual(tool.parameters.required, ["task"]);
+  assert.equal(tool.parameters.additionalProperties, false);
+
+  const stateRoute = routes.get("/dsh-windows-mcp/state");
+  const enabled = fakeResponse();
+  stateRoute.handler(fakeRequest("POST", JSON.stringify({ enabled: true, sessionId: "parent-session" })), enabled);
+  assert.equal(enabled.status, 200);
+
+  const parent = {
+    id: "parent-session",
+    session: { id: "parent-session", header: { id: "parent-session", origin: "user" } },
+  };
+  const signal = new AbortController().signal;
+  const result = await tool.execute({ task: "  Open Notepad  " }, { agent: parent, signal });
+  assert.deepEqual(result, { report: "Opened Notepad" });
+  assert.equal(activations.length, 1);
+  assert.equal(activations[0].provider, "spawn");
+  assert.equal(activations[0].delivery, "caller");
+  assert.equal(activations[0].agentPreset, "windows-computer-use");
+  assert.equal(activations[0].parent, parent);
+  assert.equal(activations[0].signal, signal);
+  assert.deepEqual(activations[0].prompt, [{ type: "text", text: "Open Notepad" }]);
+  assert.equal(activations[0].agentOptions, undefined, "the default inherits the parent model");
+
+  const settingsRoute = routes.get("/dsh-windows-mcp/settings");
+  const saved = fakeResponse();
+  settingsRoute.handler(
+    fakeRequest(
+      "POST",
+      JSON.stringify({
+        settings: {
+          plugin: {
+            autoCheckUpdates: false,
+            subagentProvider: "test-provider",
+            subagentModel: "test-model",
+          },
+        },
+      }),
+    ),
+    saved,
+  );
+  assert.equal(saved.status, 200);
+  await tool.execute({ task: "Second task" }, { agent: parent, signal });
+  assert.deepEqual(activations[1].agentOptions, { provider: "test-provider", model: "test-model" });
+
+  const child = {
+    id: "child-session",
+    session: { id: "child-session", header: { id: "child-session", agentPreset: "windows-computer-use" } },
+  };
+  await assert.rejects(() => tool.execute({ task: "recurse" }, { agent: child, signal }), /not available inside/u);
+  const stranger = { id: "no-grant", session: { id: "no-grant", header: { id: "no-grant", origin: "user" } } };
+  await assert.rejects(() => tool.execute({ task: "un-granted" }, { agent: stranger, signal }), /switched off for this session/u);
+  await assert.rejects(() => tool.execute({ task: "   " }, { agent: parent, signal }), /non-empty/u);
+
+  const disabled = fakeResponse();
+  settingsRoute.handler(
+    fakeRequest("POST", JSON.stringify({ settings: { plugin: { autoCheckUpdates: false, subagentEnabled: false } } })),
+    disabled,
+  );
+  assert.equal(disabled.status, 200);
+  await assert.rejects(() => tool.execute({ task: "off" }, { agent: parent, signal }), /switched off/u);
 });
 
 test("the doctor says why the profile layer was skipped", async () => {
@@ -1767,6 +1899,39 @@ test("client bundle registers the settings page with brand links in its header",
   assert.equal(glyph.component({}).props.width, 16, "the shell's square edge falls back to 16px");
 });
 
+test("client bundle registers the control panel as a global sidebar entry", () => {
+  const { exportsObject } = loadClientBundle();
+  const internals = exportsObject.__internals;
+  assert.equal(internals.MAIN_SLOT, "main");
+  assert.equal(internals.SIDEBAR_PANEL_SLOT, "sidebar.panellist");
+  assert.equal(internals.MAIN_PANEL_ID, "windows-mcp-control");
+  assert.ok(internals.CSS.includes(".dwmc-main{"), "the panel has its own scrollable frame");
+
+  const registrations = [];
+  exportsObject.apply({
+    slots: {
+      inject(_name, callback) { callback(); },
+      register(meta, component) { registrations.push({ meta, component }); return { meta, component }; },
+    },
+  });
+
+  const rail = registrations.find((entry) => entry.meta.name === "sidebar.panellist");
+  assert.ok(rail, "the sidebar entry must be registered");
+  assert.equal(rail.meta.id, internals.MAIN_PANEL_ID, "the rail id pairs with the main panel key");
+  assert.equal(typeof rail.meta.order, "number");
+  assert.equal(typeof rail.meta.label(), "string");
+  assert.equal(typeof rail.component, "function");
+
+  const main = registrations.find((entry) => entry.meta.name === "main");
+  assert.ok(main, "the main panel must be registered");
+  assert.equal(main.meta.key, internals.MAIN_PANEL_ID, "the main panel is keyed by the same id");
+  assert.equal(typeof main.component, "function");
+  const rendered = main.component({});
+  assert.equal(rendered.type, "div");
+  assert.equal(rendered.props.className, "dwmc-main");
+  assert.equal(rendered.children[0].type, internals.SettingsPage, "the panel reuses the settings page");
+});
+
 test("the settings draft keeps the lazy tools switch", () => {
   const { exportsObject } = loadClientBundle();
   const clone = exportsObject.__internals.cloneSettings;
@@ -1781,6 +1946,25 @@ test("the settings draft keeps the lazy tools switch", () => {
 
   const source = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
   assert.ok(source.includes("checked: draft.plugin.lazyTools !== false"), "the checkbox reads the drafted switch");
+});
+
+test("the settings draft carries the computer-use subagent switch and model", () => {
+  const { exportsObject } = loadClientBundle();
+  const clone = exportsObject.__internals.cloneSettings;
+
+  assert.equal(clone({}).plugin.subagentEnabled, true, "the subagent entry ships enabled");
+  assert.equal(clone({ plugin: { subagentEnabled: false } }).plugin.subagentEnabled, false, "an off switch survives the copy");
+  assert.equal(clone({ plugin: { subagentEnabled: "no" } }).plugin.subagentEnabled, true, "a non-boolean reads as the default");
+  assert.equal(clone({ plugin: { subagentProvider: "p", subagentModel: "m" } }).plugin.subagentProvider, "p");
+  assert.equal(clone({ plugin: { subagentProvider: "p", subagentModel: "m" } }).plugin.subagentModel, "m");
+  assert.equal(clone({}).plugin.subagentProvider, "");
+  assert.equal(clone({}).plugin.subagentModel, "");
+
+  const source = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
+  assert.ok(source.includes("checked: draft.plugin.subagentEnabled !== false"), "the checkbox reads the drafted switch");
+  assert.ok(source.includes('update("plugin", "subagentEnabled", event.target.checked)'), "ticking writes the setting the host reads");
+  assert.ok(source.includes('className: "dwmc-select"'), "the model control is a select");
+  assert.ok(source.includes("subagentModelInherit"), "the model select offers following the parent model");
 });
 
 test("the settings page carries the default grant for new sessions", () => {
