@@ -289,24 +289,33 @@ test("windows_computer_use delegates to the dedicated computer-use subagent", as
   };
   const services = { tools, agentPresets, subagents };
   const warning = [];
-  fresh.apply({
-    logger: { warn(message) { warning.push(String(message)); } },
-    on() {},
-    get: (name) => services[name],
-    inject(names, callback) {
-      const scoped = {
-        tools,
-        agentPresets,
-        subagents,
-        get: (name) => services[name],
-        on() {},
-      };
-      if (names.includes("webServer")) {
-        scoped.webServer = { register(route) { routes.set(route.path, route); return () => {}; } };
-      }
-      callback(scoped);
-    },
-  });
+  const originalPath = process.env.PATH;
+  const bin = mkdtempSync(join(tmpdir(), "dsh-windows-mcp-bin-"));
+  writeFileSync(join(bin, process.platform === "win32" ? "uv.exe" : "uv"), "", "utf8");
+  process.env.PATH = bin;
+  try {
+    fresh.apply({
+      logger: { warn(message) { warning.push(String(message)); } },
+      on() {},
+      get: (name) => services[name],
+      inject(names, callback) {
+        const scoped = {
+          tools,
+          agentPresets,
+          subagents,
+          get: (name) => services[name],
+          on() {},
+        };
+        if (names.includes("webServer")) {
+          scoped.webServer = { register(route) { routes.set(route.path, route); return () => {}; } };
+        }
+        callback(scoped);
+      },
+    });
+  } finally {
+    if (originalPath === undefined) delete process.env.PATH;
+    else process.env.PATH = originalPath;
+  }
   await new Promise((resolve) => setImmediate(resolve));
 
   assert.deepEqual(warning, [], "apply must register both halves without warnings");
