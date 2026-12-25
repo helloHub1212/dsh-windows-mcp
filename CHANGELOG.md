@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- A sidebar shortcut for the integrated SkillPie plugin index: a **精选插件 /
+  Featured plugins** entry is registered under **Plugins** (and above a
+  third-party plugin market entry) and opens the official **Plugins → Discover**
+  tab. It is only a sidebar entry — no custom page, tab or panel is added — and
+  it registers only once the official Plugins page and its Discover tab exist.
+  The host-side plugin index integration is unchanged.
+
 ## [0.2.25] - 2026-12-25
 
 ### Changed
