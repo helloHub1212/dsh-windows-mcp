@@ -52,7 +52,7 @@ DSH agent
 
 另外本插件自带一个工具 `windows_mcp_doctor`：当 `mcp__windows__*` 工具缺失时，用它查原因。
 
-插件页还会多出一个 **精选插件** 标签页（来自社区 [dsh-featured](https://github.com/skillpie/dsh-plugins/tree/main/dsh-plugins-plugin) 的接入）：一个社区精选 DSH 插件的推荐入口，可一键安装完整版 `dsh-featured`。接入只提供入口——插件能否进入精选列表由 [skillpie.cn](https://skillpie.cn) 的收录流程决定，与接入本身无关。
+插件页在官方自定义插件索引 bundle 可用时会多出 **发现** 标签页：安装后本插件会自动启用该官方能力，并幂等添加第三方 [SkillPie 精选插件索引](https://skillpie.cn/api/plugins/index.json) 作为索引源。集成只添加、不回收：卸载本插件不会移除该 bundle 或索引源；插件能否出现在索引中由 [skillpie.cn](https://skillpie.cn) 决定，与接入本身无关。
 
 输入框工具行里还会多出一颗 **AI 控制电脑** 胶囊（就在"访问模式"旁边）：显示当前真正注册了几个桌面工具，而**开关只属于它所在的那个会话**——在 A 会话点亮不会给 B 会话授权，关掉 A 也不会让正在干活的 B 忽然失明。授权不落盘：换会话、换窗口或重启 DSH 都要重新点亮（想让新会话直接带授权，在 **设置 → 桌面控制 → 工具暴露 → 新会话默认授权** 里勾上，药丸仍按会话覆盖）。它默认是**关闭**的——全新安装不会把桌面交给 agent，直到你亲手点亮这颗胶囊。
 

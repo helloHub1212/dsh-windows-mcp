@@ -146,68 +146,6 @@ test("apply never throws, whatever the host context looks like", () => {
   }
 });
 
-test("featured-plugins integration never breaks apply() and stays wired", () => {
-  // The host half inlines the dsh-featured integration module; apply() must
-  // survive a context that lets it become the featured "owner" (effect/provide
-  // available), and the wiring must stay in place on both halves.
-  const services = new Map();
-  const effects = [];
-  apply({
-    logger: { warn() {} },
-    get: (key) => services.get(key),
-    provide: (key, value) => {
-      services.set(key, value);
-      return () => services.delete(key);
-    },
-    effect: (callback) => {
-      effects.push(callback);
-      return callback();
-    },
-    inject(_services, callback) {
-      callback({
-        tools: { register() { return () => {}; } },
-        webServer: { register() { return () => {}; } },
-      });
-    },
-  });
-  assert.ok(clientSource.includes("window.__DSH_FEATURED_INIT__(ctx)"), "the client half must call the featured init");
-  assert.ok(clientSource.includes(">>> dsh-featured inline"), "the client half must inline the featured module");
-});
-
-test("the Featured tab installs the full plugin only after its button is pressed", () => {
-  // Opening the tab used to start an install on mount. A tab the user merely
-  // looks at must never install a package from the registry.
-  const { window } = loadClientBundle();
-  const registrations = [];
-  const ctx = {
-    effect(callback) {
-      const dispose = callback();
-      return typeof dispose === "function" ? dispose : () => {};
-    },
-    locale: {
-      register() { return () => {}; },
-      bind() { return (key) => key; },
-    },
-    slots: {
-      inject(_name, callback) { callback(); },
-      register(meta, component) { registrations.push({ meta, component }); return () => {}; },
-    },
-  };
-  assert.equal(typeof window.__DSH_FEATURED_INIT__, "function");
-  window.__DSH_FEATURED_INIT__(ctx);
-  const registration = registrations.find((entry) => entry.meta.name === "plugins.tab");
-  assert.ok(registration, "the featured tab must register into plugins.tab");
-
-  const installs = [];
-  const element = registration.component({ install: (input) => installs.push(input) });
-  assert.deepEqual(installs, [], "mounting the tab must not install anything");
-  const button = element.children.find((child) => child.type === "button");
-  assert.ok(button, "the tab must render an install button");
-  button.props.onClick();
-  assert.equal(installs.length, 1, "pressing the button installs the full plugin");
-  assert.equal(installs[0].spec, "dsh-featured");
-});
-
 test("default export exposes name and apply", () => {
   assert.equal(plugin.name, "dsh-windows-mcp");
   assert.equal(typeof plugin.apply, "function");
