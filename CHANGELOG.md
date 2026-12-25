@@ -1,14 +1,14 @@
 # Changelog
 
-## [Unreleased]
+## [0.2.25] - 2026-12-25
 
 ### Changed
 
 - Replaced the old inline `dsh-featured` Featured-tab entry with the new SkillPie
   plugin-index integration. The host half now enables the official custom plugin
   index bundle and idempotently adds the third-party SkillPie index source
-  (`https://skillpie.cn/api/plugins/index.json`); it adds no custom tab and does
-  not remove anything the user configured. The client half is untouched.
+  (`https://skillpie.cn/api/plugins/index.json`); it adds no custom tab and
+  leaves the existing third-party market setup in place once integrated.
 
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
