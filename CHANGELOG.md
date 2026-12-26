@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.26] - 2026-12-26
+
+### Changed
+
+- Reverted the SkillPie plugin-index integration from 0.2.25: the plugin no longer enables the official custom plugin-market bundle or adds the SkillPie index source on startup, and the previous inline Featured plugins tab entry is restored.
+
 ## [0.2.25] - 2026-12-25
 
 ### Changed
